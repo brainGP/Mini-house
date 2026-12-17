@@ -10,7 +10,10 @@ No external Arduino files were modified. Secrets are not copied into this doc.
 Firmware is an HTTP server on port 80, not a push client. It connects to Orgil and
 prints `ESP32 IP: ...` at 115200 baud. Every route checks `X-Device-Key`.
 Frontend → existing authenticated Node backend on 8080 → ESP32 port 80.
-`ESP32_URL` must be the board's own IP, not gateway or computer address.
+Optional `ESP32_URL` must be the board's own IP, not gateway or computer address.
+The backend now automatically discovers authenticated V2 boards on its local
+private IPv4 subnet when no address is set or the configured address fails.
+Discovery only sends GET status requests and requires no firmware changes.
 
 ## Pins and motor mapping
 

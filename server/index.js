@@ -4,11 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { createHardwareService,statusHistory,historyLimit } from './hardware.js';
+import { discoverDevice } from './discovery.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const localEnv=path.join(root,'.env');
 if(fs.existsSync(localEnv)) process.loadEnvFile(localEnv);
-const hardware=createHardwareService({url:process.env.ESP32_URL,key:process.env.ESP32_API_KEY});
+const hardware=createHardwareService({url:process.env.ESP32_URL,key:process.env.ESP32_API_KEY,discover:process.env.ESP32_AUTO_DISCOVER==='false'?null:discoverDevice});
 hardware.start();
 const stateFile = path.join(root, 'data', 'state.json');
 const port = Number(process.env.PORT || 8080);

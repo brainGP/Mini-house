@@ -231,3 +231,20 @@ Explicit carrier has bounded extra status reads; only observed carrier-active da
 enters matched-condition frequency comparisons. RF education uses verified WHO,
 ICNIRP and AD8317 sources. 34 automated tests and final build PASS; browser and
 physical-device checks remain BLOCKED by the documented environment restrictions.
+
+# Automatic same-Wi-Fi connection — December 1, 2026
+
+The backend discovers an authenticated V2 ESP32 without manual IP entry and
+repeats discovery after connection loss/IP changes. `ESP32_API_KEY` remains
+server-only; `ESP32_URL` is an optional first target. Discovery is bounded to
+private local IPv4 subnets (at most the current /24), eight concurrent GET probes,
+650 ms per request, and a minimum 30 seconds between searches. A status challenge,
+successful device authentication and valid V2 schema are required. No garage or
+RF actions run automatically. Shutdown aborts discovery. README documents limits.
+
+Validation: 39/39 Node tests passed, including changed-IP recovery, throttling,
+subnet bounds, read-only discovery and incompatible device rejection. The live
+read-only checker ran outside the sandbox on computer address 172.20.10.2; neither
+the saved target 172.20.10.3 nor discovery returned a reachable V2 board. Automatic
+physical-device connection remains unverified until the ESP32 is reachable on
+the same Wi-Fi. No firmware upload was performed.

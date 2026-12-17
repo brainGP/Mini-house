@@ -31,15 +31,29 @@ To restart, press Ctrl+C in the terminal running the previous server, then run
 The local `.env` is read by the backend; `.env.example` documents its shape:
 
 ```env
-ESP32_URL=http://REPLACE_WITH_ACTUAL_ESP32_IP
 ESP32_API_KEY=REPLACE_WITH_DEVICE_KEY
+ESP32_AUTO_DISCOVER=true
+# Optional preferred address:
+# ESP32_URL=http://REPLACE_WITH_ACTUAL_ESP32_IP
 ```
 
 The device key is stored only in ignored server configuration. Never add a
 `NEXT_PUBLIC_` prefix to it or put it in browser storage. The local key has been
-configured. The ESP32 address is now `http://172.20.10.3`, verified by the user
-with the authenticated diagnostic on November 28, 2026.
-Restart `npm run dev` after changing `.env`.
+configured. Start the app with the computer and ESP32 on the same Wi-Fi:
+the backend automatically finds and connects to the authenticated V2 board.
+No IP entry or Connect button is required. If a preferred `ESP32_URL` is present,
+it is tried first; discovery recovers when that address changes. The previously
+reported `172.20.10.3` did not respond to the December 1 live check.
+Restart `npm run dev` after changing `.env` or updating backend code.
+
+Discovery reads `/api/status` on private IPv4 interfaces, excludes this computer,
+respects small hotspot subnets, and bounds larger networks to the local /24.
+Up to eight probes run concurrently (650 ms per request). Only hosts challenging
+with HTTP 401/403 receive the device key; a successful authenticated V2 schema
+and connected Wi-Fi are required. Searches run in the background, no more than
+once every 30 seconds, and stop on server shutdown. The discovered address stays
+in memory; restarting searches again. Set `ESP32_AUTO_DISCOVER=false` to use only
+a fixed address. Wi-Fi client isolation or a powered-off board prevents discovery.
 
 Serial Monitor at **115200 baud** prints `ESP32 IP: ...` in the V2 sketch.
 As verified on November 28, this Mac's en0 address is **172.20.10.2**; that is not
@@ -47,7 +61,7 @@ the ESP32 address. Recheck after network changes. Gateway, computer and ESP32
 addresses must be independently identified.
 
 ```sh
-npm run check:device                 # authenticated read-only status check
+npm run check:device                 # read-only status check plus automatic discovery
 npm run check:device -- http://IP    # optional target override, key still from .env
 ```
 
@@ -120,7 +134,8 @@ A POST response does not mean motion completed. See the contract for ranges.
 `app/components/`: shared desktop navigation, photo-based CSS house, telemetry
 monitor, slider. `app/lib/`: hardware polling and freshness/mapping helpers.
 `app/lab/`: RF experiments and comparison. `server/hardware.js`: isolated V2
-transport, validation, sanitization, bounded history. `server/index.js`: existing
+transport, validation, sanitization, bounded history. `server/discovery.js`: bounded
+same-Wi-Fi discovery. `server/index.js`: existing
 authenticated HTTP routes plus V2 routes. `next.config.js`: backend rewrite
 (`GARAGE_API_ORIGIN` override). `scripts/dev.js`: starts/stops both processes.
 

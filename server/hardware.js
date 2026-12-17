@@ -39,7 +39,7 @@ export function sanitizeStatus(input) {
     lastCommand: String(input.lastCommand||'').slice(0,80)
   };
 }
-export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1500,now=Date.now}={}) {
+export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1500,now=Date.now,discover=null}={}) {
   let base;
   if (url) {
     try { base=new URL(url); } catch { throw new Error('ESP32_URL must be an HTTP device URL'); }
@@ -48,9 +48,18 @@ export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1
   let snapshot=null,lastSeen=null,error=null,inflight=null,timer=null,burstTimer=null,running=false,closed=false,lastAttempt=null,failures=0,nextAttempt=0;
   const history=[],events=[];
   function record(type){events.unshift({id:`${now()}-${events.length}`,type,at:new Date(now()).toISOString()});if(events.length>60)events.length=60;}
-  const configured=!!base && !!key;
+  const configured=!!key && (!!base || !!discover);
+  let discovery=null,discoveryAt=-Infinity,discoveryController=null;
+  function search() {
+    if(!discover || !key || closed || discovery || now()-discoveryAt<30000)return;
+    discoveryAt=now();discoveryController=new AbortController();
+    discovery=Promise.resolve().then(()=>discover({key,validate:sanitizeStatus,fetchImpl,signal:discoveryController.signal})).then(found=>{
+      if(found&&!closed){base=new URL(found);lastAttempt=null;nextAttempt=0;}
+    }).catch(e=>{if(['EPERM','EACCES'].includes(e.cause?.code||e.code))error={code:'NETWORK_PERMISSION_DENIED',message:'Local network access was denied for this server process'};}).finally(()=>{discovery=null;});
+  }
   async function request(path,body) {
-    if (!configured) throw new HardwareError(503,'DEVICE_NOT_CONFIGURED','Set the ESP32 IP and device key on the backend');
+    if (!configured) throw new HardwareError(503,'DEVICE_NOT_CONFIGURED','Set the device key on the backend');
+    if (!base) throw new HardwareError(503,'DEVICE_SEARCHING','Searching for ESP32 on the local Wi-Fi');
     try {
       const response=await fetchImpl(new URL(path,base),{method:body===undefined?'GET':'POST',headers:{'X-Device-Key':key,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs),redirect:'error'});
       if (response.status===401 || response.status===403) throw new HardwareError(502,'DEVICE_AUTH_FAILED','ESP32 rejected the backend device key');
@@ -67,9 +76,9 @@ export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1
       throw new HardwareError(504,e.name==='TimeoutError'||e.name==='AbortError'?'DEVICE_TIMEOUT':'DEVICE_UNREACHABLE',e.name==='TimeoutError'||e.name==='AbortError'?'ESP32 request timed out':'Cannot reach ESP32 on the local network');
     }
   }
-  function view() {return {configured,online:configured && !error && !!lastSeen && now()-Date.parse(lastSeen)<5000 && snapshot?.wifi.connected===true,lastSeen,error,device:snapshot,history:[...history],events:[...events]};}
+  function view() {return {configured,discovering:!!discovery,online:configured && !error && !!lastSeen && now()-Date.parse(lastSeen)<5000 && snapshot?.wifi.connected===true,lastSeen,error,device:snapshot,history:[...history],events:[...events]};}
   async function poll(force=false) {
-    if (!configured) { error={code:'DEVICE_NOT_CONFIGURED',message:'ESP32 IP is not configured on the backend'}; return view(); }
+    if (!configured) { error={code:'DEVICE_NOT_CONFIGURED',message:'Configure the device key and enable discovery or set a device address on the backend'}; return view(); }
     if (inflight) return inflight;
     if(!force&&((error&&now()<nextAttempt)||(lastAttempt!==null&&now()-lastAttempt<750)))return view();
     lastAttempt=now();
@@ -82,7 +91,7 @@ export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1
         lastSeen=new Date(now()).toISOString();error=null;failures=0;nextAttempt=0;
         // A Wi-Fi-disconnected status is diagnostic, not a fresh RF sample.
         if(snapshot.wifi.connected){history.push({at:lastSeen,...snapshot.rf,nrf:{...snapshot.nrf}});if(history.length>180)history.splice(0,history.length-180);}
-      } catch (e) { failures=Math.min(failures+1,4);nextAttempt=now()+Math.min(10000,1000*2**failures);if(!error&&snapshot)record('wifi_disconnected');error={code:e.code||'DEVICE_UNREACHABLE',message:e.message}; }
+      } catch (e) { failures=Math.min(failures+1,4);nextAttempt=now()+Math.min(10000,1000*2**failures);if(!error&&snapshot)record('wifi_disconnected');error={code:e.code||'DEVICE_UNREACHABLE',message:e.message};if(e.code!=='NETWORK_PERMISSION_DENIED')search(); }
       return view();
     })();
     try { return await inflight; } finally { inflight=null; }
@@ -113,7 +122,7 @@ export function createHardwareService({url='',key='',fetchImpl=fetch,timeoutMs=1
     burstTimer.unref?.();
   }
   async function tick(){await poll();if(!closed){timer=setTimeout(tick,1000);timer.unref?.();}}
-  return {poll,view,command,start(){running=true;closed=false;tick();},close(){running=false;closed=true;clearTimeout(timer);clearTimeout(burstTimer);}};
+  return {poll,view,command,start(){running=true;closed=false;tick();},close(){running=false;closed=true;discoveryController?.abort();clearTimeout(timer);clearTimeout(burstTimer);}};
 }
 
 export function historyLimit(requested){

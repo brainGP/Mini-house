@@ -175,7 +175,7 @@ export default function Laboratory() {
     setTrial({...next,phase:'collecting'});
   }
   async function stopTest(){setTrial(null);await send('carrier',{enabled:false});}
-  const labels={loading:'Шалгаж байна…',online:'ESP32 online',offline:'ESP32 offline',unconfigured:'IP тохируулаагүй',auth:'Нэвтрэх эрх буруу',error:'Сервер холболтгүй'};
+  const labels={loading:'Шалгаж байна…',online:'ESP32 online',offline:hardware.discovering?'ESP32 хайж байна…':'ESP32 offline',unconfigured:'Төхөөрөмжийн түлхүүр тохируулаагүй',auth:'Нэвтрэх эрх буруу',error:'Сервер холболтгүй'};
   const activeConnection=hardware.configured?hardwareConnection:connection==='offline'&&hardwareConnection==='unconfigured'?'unconfigured':connection;
   const applyLabels={idle:dirty?'Хадгалаагүй':'Төхөөрөмжийн тохиргоо',pending:'Илгээж байна…',success:'Баталгаажсан',error:'Алдаа гарлаа',unconfirmed:'Баталгаажуулалт хүлээж байна'};
   return <DashboardFrame active="operation"><main className="operation-dashboard">

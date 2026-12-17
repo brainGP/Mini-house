@@ -8,6 +8,32 @@ function status(){return {success:true,device:'SMART_HOUSE_V2',uptimeMs:1234,wif
 const response=data=>new Response(JSON.stringify(data),{status:200});
 const options={url:'http://192.0.2.10',key:'mock-device-secret'};
 
+test('automatic connection needs only a key and recovers after the device address changes',async()=>{
+ let clock=100000,live='192.0.2.11',searches=0;
+ const service=createHardwareService({key:options.key,now:()=>clock,discover:async()=>{searches++;return `http://${live}`;},fetchImpl:async(url,init)=>{
+   assert.equal(init.method,'GET','discovery never operates the garage');
+   if(url.hostname!==live)throw new Error('old address');
+   return response(status());
+ }});
+ assert.equal((await service.poll()).configured,true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await service.poll()).online,true);
+ live='192.0.2.12';clock+=31000;
+ assert.equal((await service.poll()).online,false);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await service.poll()).online,true);
+ assert.equal(searches,2);service.close();
+});
+
+test('failed discovery is throttled and returns offline without fake samples',async()=>{
+ let clock=100000,searches=0;
+ const service=createHardwareService({key:options.key,now:()=>clock,discover:async()=>{searches++;return null;}});
+ await service.poll();await new Promise(resolve=>setImmediate(resolve));
+ for(let i=0;i<20;i++){clock+=1000;await service.poll();}
+ assert.equal(searches,1);assert.equal(service.view().online,false);assert.equal(service.view().history.length,0);
+ service.close();
+});
+
 test('unconfigured service has no samples and never contacts network',async()=>{
  const service=createHardwareService({fetchImpl:()=>assert.fail('network called')});
  const s=await service.poll();assert.equal(s.configured,false);assert.equal(s.online,false);assert.equal(s.history.length,0);
